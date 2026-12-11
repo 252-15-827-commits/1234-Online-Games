@@ -1,0 +1,1637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>1234 Online Party — 2–4 Player Real-Time Arena</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg-deep: #070b14;
+      --bg-panel: #111827;
+      --p1: #06b6d4;
+      --p2: #f43f5e;
+      --p3: #f59e0b;
+      --p4: #10b981;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 10%, #131c31 0%, #070b14 60%);
+      color: #f8fafc;
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      user-select: none;
+    }
+    .glass {
+      background: rgba(17, 24, 39, 0.78);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .btn-press {
+      transition: transform 0.08s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+    .btn-press:active { transform: scale(0.96); }
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 1rem;
+      background: #090e1a;
+      touch-action: none;
+    }
+    .touch-pad {
+      touch-action: none;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 18px rgba(6, 182, 212, 0.35); }
+      50% { box-shadow: 0 0 30px rgba(244, 63, 94, 0.5); }
+    }
+    .glow-active { animation: pulseGlow 2.2s infinite; }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- Top Bar -->
+  <header class="w-full max-w-6xl mx-auto px-4 pt-3 pb-2 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 via-rose-500 to-amber-400 flex items-center justify-center font-black text-slate-950 text-sm shadow-lg">
+        1234
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-none">1234 Online Party</h1>
+        <p class="text-[11px] text-slate-400 mt-0.5" id="netStatusText">Mode: Checking...</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <span id="pingBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800/90 text-emerald-400 border border-slate-700/80">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="pingValue">-- ms</span>
+      </span>
+      <button id="btnFirebaseSetup" class="btn-press px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center gap-1.5">
+        <span>⚙️</span>
+        <span>Firebase</span>
+      </button>
+      <button id="btnMute" class="btn-press px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200" title="Toggle Sound">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 pb-6 flex flex-col">
+
+    <!-- VIEW 1: HOME / LOBBY ENTRY -->
+    <section id="viewHome" class="flex-1 flex items-center justify-center py-4">
+      <div class="w-full max-w-xl glass rounded-2xl p-6 sm:p-8 shadow-2xl">
+        <div class="text-center mb-6">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-bold mb-3">
+            2–4 ONLINE FRIENDS • ZERO-DELAY ENGINE
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-black tracking-tight">Play 1234 Mini-Games Online</h2>
+          <p class="text-sm text-slate-400 mt-1.5">Create a room, share the 4-letter code, and battle your friends in real time.</p>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Your Nickname</label>
+            <input id="inputNickname" type="text" maxlength="14" placeholder="e.g. Rafi, Tanvir, Nadia..."
+              class="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm font-semibold text-white placeholder-slate-500" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <button id="btnCreateRoom" class="btn-press glow-active w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-extrabold text-sm shadow-lg">
+              + Create Room
+            </button>
+
+            <div class="flex gap-2">
+              <input id="inputRoomCode" type="text" maxlength="4" placeholder="CODE"
+                class="w-24 sm:w-28 px-3 py-3 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-rose-400 focus:outline-none text-center font-black tracking-widest uppercase text-sm text-white placeholder-slate-500" />
+              <button id="btnJoinRoom" class="btn-press flex-1 py-3 px-4 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-sm shadow-lg">
+                Join
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mini-game preview pills -->
+        <div class="mt-6 pt-5 border-t border-slate-800/80">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5 text-center">Included 4-Player Arena Games</p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div class="text-lg">🛡️</div>
+              <div class="text-xs font-bold mt-0.5">Tank Battle</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div class="text-lg">🌀</div>
+              <div class="text-xs font-bold mt-0.5">Sumo Ring</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div class="text-lg">⚡</div>
+              <div class="text-xs font-bold mt-0.5">Reflex Duel</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div class="text-lg">🚀</div>
+              <div class="text-xs font-bold mt-0.5">Tap Sprint</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="homeNotice" class="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs leading-relaxed">
+          <strong>Tip:</strong> Add your Firebase Realtime Database config (⚙️ button) for internet play across devices. Without it, you can still test rooms across multiple browser tabs right now!
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: ROOM WAITING LOBBY -->
+    <section id="viewLobby" class="hidden flex-1 flex items-center justify-center py-4">
+      <div class="w-full max-w-3xl glass rounded-2xl p-5 sm:p-7 shadow-2xl">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Room Code</span>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span id="lobbyRoomCode" class="text-3xl font-black tracking-widest text-cyan-400">----</span>
+              <button id="btnCopyCode" class="btn-press px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700">
+                Copy Link
+              </button>
+            </div>
+          </div>
+
+          <button id="btnLeaveRoom" class="btn-press px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 border border-slate-700 text-xs font-bold text-slate-300">
+            Leave Room
+          </button>
+        </div>
+
+        <!-- Players Grid -->
+        <div class="mt-5">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Players (<span id="playerCount">0</span>/4)</h3>
+            <span class="text-xs text-slate-400">Minimum 2 players to start</span>
+          </div>
+          <div id="lobbyPlayersGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- Game Mode Selector (Host controls, visible to all) -->
+        <div class="mt-5 pt-5 border-t border-slate-800">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Select Game Mode</h3>
+            <span id="hostOnlyHint" class="text-xs text-cyan-400 font-semibold">Host picks the mode</span>
+          </div>
+          <div id="modeSelectorGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <button data-mode="cup" class="mode-btn btn-press p-2.5 rounded-xl border text-left transition">
+              <div class="text-base">🏆</div>
+              <div class="text-xs font-extrabold mt-0.5">Party Cup</div>
+              <div class="text-[10px] text-slate-400">All 4 games</div>
+            </button>
+            <button data-mode="tanks" class="mode-btn btn-press p-2.5 rounded-xl border text-left transition">
+              <div class="text-base">🛡️</div>
+              <div class="text-xs font-extrabold mt-0.5">Tank Battle</div>
+              <div class="text-[10px] text-slate-400">Shoot & dodge</div>
+            </button>
+            <button data-mode="sumo" class="mode-btn btn-press p-2.5 rounded-xl border text-left transition">
+              <div class="text-base">🌀</div>
+              <div class="text-xs font-extrabold mt-0.5">Sumo Ring</div>
+              <div class="text-[10px] text-slate-400">Knockout</div>
+            </button>
+            <button data-mode="reflex" class="mode-btn btn-press p-2.5 rounded-xl border text-left transition">
+              <div class="text-base">⚡</div>
+              <div class="text-xs font-extrabold mt-0.5">Reflex Duel</div>
+              <div class="text-[10px] text-slate-400">Fastest tap</div>
+            </button>
+            <button data-mode="sprint" class="mode-btn btn-press p-2.5 rounded-xl border text-left transition">
+              <div class="text-base">🚀</div>
+              <div class="text-xs font-extrabold mt-0.5">Tap Sprint</div>
+              <div class="text-[10px] text-slate-400">Turbo race</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Ready / Start Actions -->
+        <div class="mt-6 flex flex-wrap items-center justify-end gap-3">
+          <button id="btnToggleReady" class="btn-press px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 font-extrabold text-sm">
+            Ready Up
+          </button>
+          <button id="btnStartMatch" class="hidden btn-press px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-sm shadow-lg disabled:opacity-40 disabled:cursor-not-allowed">
+            Start Match →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: ACTIVE GAME ARENA -->
+    <section id="viewGame" class="hidden flex-1 flex flex-col gap-3">
+      <!-- Scoreboard & Match HUD -->
+      <div class="glass rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <span id="hudGameTitle" class="text-sm sm:text-base font-black text-white">Tank Battle</span>
+          <span id="hudRoundBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-cyan-300 border border-slate-700">Round 1/4</span>
+        </div>
+        <div id="hudScores" class="flex flex-wrap items-center gap-2"></div>
+        <button id="btnExitToLobby" class="btn-press px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700">
+          Lobby
+        </button>
+      </div>
+
+      <!-- Canvas Stage -->
+      <div class="relative flex-1 min-h-[360px] sm:min-h-[460px] glass rounded-2xl p-2 shadow-2xl overflow-hidden">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Center Overlay (Countdown / Round Result / Podium) -->
+        <div id="arenaOverlay" class="hidden absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 z-10">
+          <div class="max-w-md w-full glass rounded-2xl p-6 text-center shadow-2xl">
+            <div id="overlayEmoji" class="text-4xl mb-2">🏆</div>
+            <h3 id="overlayTitle" class="text-2xl font-black">Get Ready!</h3>
+            <p id="overlaySubtitle" class="text-sm text-slate-300 mt-1"></p>
+            <div id="overlayExtra" class="mt-4 space-y-2"></div>
+            <button id="btnOverlayAction" class="hidden btn-press mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 font-extrabold text-sm text-white">
+              Next Round →
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Responsive Controls Bar (Keyboard hint + Touch Controls) -->
+      <div class="glass rounded-2xl p-3 flex items-center justify-between gap-4">
+        <div class="hidden sm:block text-xs text-slate-400" id="controlsHint">
+          <strong>Controls:</strong> WASD / Arrow Keys to move • <strong>SPACE</strong> for Action / Fire / Dash / Tap
+        </div>
+
+        <!-- Touch Controls (Always usable on mobile & clickable on desktop) -->
+        <div class="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-4">
+          <div id="touchDpad" class="touch-pad grid grid-cols-3 gap-1 w-32">
+            <div></div>
+            <button data-dir="up" class="touch-dir btn-press h-10 rounded-lg bg-slate-800 active:bg-cyan-500/40 border border-slate-700 font-bold text-sm">▲</button>
+            <div></div>
+            <button data-dir="left" class="touch-dir btn-press h-10 rounded-lg bg-slate-800 active:bg-cyan-500/40 border border-slate-700 font-bold text-sm">◀</button>
+            <button data-dir="down" class="touch-dir btn-press h-10 rounded-lg bg-slate-800 active:bg-cyan-500/40 border border-slate-700 font-bold text-sm">▼</button>
+            <button data-dir="right" class="touch-dir btn-press h-10 rounded-lg bg-slate-800 active:bg-cyan-500/40 border border-slate-700 font-bold text-sm">▶</button>
+          </div>
+
+          <button id="btnTouchAction" class="touch-pad btn-press h-16 px-7 rounded-2xl bg-gradient-to-br from-rose-500 to-amber-500 active:scale-95 text-white font-black text-sm tracking-wide shadow-lg border border-white/15">
+            ACTION
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Firebase Config Modal -->
+  <div id="modalFirebase" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-lg glass rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-black">Firebase Realtime DB Setup</h3>
+        <button id="btnCloseFirebase" class="text-slate-400 hover:text-white font-bold text-lg">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed mb-3">
+        To play online with friends on GitHub Pages, create a free Firebase project, enable <strong>Realtime Database</strong> (in test mode or with room rules), and paste your <code class="text-cyan-300">firebaseConfig</code> JSON below.
+      </p>
+      <textarea id="inputFirebaseJson" rows="7" placeholder='{
+  "apiKey": "...",
+  "authDomain": "...",
+  "databaseURL": "https://your-project-default-rtdb.firebaseio.com",
+  "projectId": "..."
+}' class="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 focus:border-cyan-400 focus:outline-none text-xs font-mono text-cyan-200"></textarea>
+
+      <div class="flex items-center justify-between gap-2 mt-4">
+        <button id="btnClearFirebase" class="btn-press px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">
+          Use Multi-Tab Local
+        </button>
+        <div class="flex gap-2">
+          <button id="btnSaveFirebase" class="btn-press px-5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs">
+            Save & Connect
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastBox" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastMsg" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold text-white shadow-2xl"></div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. OPTIONAL HARDCODED FIREBASE CONFIG FOR GITHUB PAGES DEPLOYMENT
+  // Replace null with your Firebase config object before pushing to GitHub Pages,
+  // OR paste it anytime via the "⚙️ Firebase" button in the UI.
+  // =========================================================================
+  const DEFAULT_FIREBASE_CONFIG = null;
+
+  const PLAYER_COLORS = ['#06b6d4', '#f43f5e', '#f59e0b', '#10b981'];
+  const CUP_SEQUENCE = ['tanks', 'sumo', 'reflex', 'sprint'];
+  const GAME_META = {
+    cup: { title: 'Party Cup', icon: '🏆', desc: 'All 4 mini-games' },
+    tanks: { title: 'Tank Battle', icon: '🛡️', desc: 'Move & shoot opponents!' },
+    sumo: { title: 'Sumo Ring', icon: '🌀', desc: 'Dash & bump friends out!' },
+    reflex: { title: 'Reflex Duel', icon: '⚡', desc: 'Tap ONLY when GO flashes!' },
+    sprint: { title: 'Tap Sprint', icon: '🚀', desc: 'Mash ACTION to cross the finish!' }
+  };
+
+  // =========================================================================
+  // 2. SOUND SYNTHESIZER (Web Audio API - Zero External Files)
+  // =========================================================================
+  const Sound = (() => {
+    let ctx = null;
+    let muted = false;
+    function ensureCtx() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) ctx = new AC();
+      }
+      if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    }
+    function playTone(freq, dur = 0.08, type = 'sine', vol = 0.12) {
+      if (muted) return;
+      try {
+        ensureCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(vol, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + dur);
+      } catch (_) {}
+    }
+    return {
+      toggleMute() { muted = !muted; return muted; },
+      isMuted() { return muted; },
+      unlock: ensureCtx,
+      click: () => playTone(520, 0.05, 'triangle', 0.09),
+      shoot: () => playTone(280, 0.09, 'square', 0.08),
+      hit: () => playTone(140, 0.14, 'sawtooth', 0.12),
+      bump: () => playTone(190, 0.07, 'triangle', 0.11),
+      beep: () => playTone(660, 0.1, 'sine', 0.1),
+      go: () => playTone(980, 0.22, 'triangle', 0.14),
+      win: () => {
+        playTone(523, 0.1, 'triangle', 0.12);
+        setTimeout(() => playTone(659, 0.1, 'triangle', 0.12), 90);
+        setTimeout(() => playTone(784, 0.22, 'triangle', 0.14), 180);
+      }
+    };
+  })();
+
+  // =========================================================================
+  // 3. REAL-TIME NETWORK ADAPTER (Firebase Realtime DB + BroadcastChannel Fallback)
+  // =========================================================================
+  class NetworkAdapter {
+    constructor() {
+      this.mode = 'local'; // 'firebase' | 'local'
+      this.db = null;
+      this.channel = null;
+      this.serverOffset = 0;
+      this.roomRef = null;
+      this.listeners = [];
+      this.pingMs = 0;
+    }
+
+    now() {
+      return Date.now() + this.serverOffset;
+    }
+
+    init(configObj) {
+      this.cleanupRoom();
+      const cfg = configObj || DEFAULT_FIREBASE_CONFIG || this.loadSavedConfig();
+      if (cfg && cfg.databaseURL && typeof firebase !== 'undefined') {
+        try {
+          if (!firebase.apps.length) {
+            firebase.initializeApp(cfg);
+          } else {
+            firebase.app().delete().then(() => firebase.initializeApp(cfg)).catch(() => {});
+          }
+          this.db = firebase.database();
+          this.mode = 'firebase';
+
+          this.db.ref('.info/serverTimeOffset').on('value', (snap) => {
+            this.serverOffset = snap.val() || 0;
+          });
+          this.db.ref('.info/connected').on('value', (snap) => {
+            const connected = !!snap.val();
+            UI.updateNetStatus(connected ? 'Firebase Realtime Connected' : 'Connecting to Firebase...', connected);
+          });
+          return true;
+        } catch (err) {
+          console.warn('Firebase init error:', err);
+        }
+      }
+
+      this.mode = 'local';
+      if ('BroadcastChannel' in window) {
+        this.channel = new BroadcastChannel('1234_online_party_bus');
+      }
+      UI.updateNetStatus('Multi-Tab Local Mode (Add Firebase for Online)', false);
+      return false;
+    }
+
+    loadSavedConfig() {
+      try {
+        const raw = localStorage.getItem('party1234_firebase_cfg');
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) { return null; }
+    }
+
+    saveConfig(cfg) {
+      try {
+        if (cfg) localStorage.setItem('party1234_firebase_cfg', JSON.stringify(cfg));
+        else localStorage.removeItem('party1234_firebase_cfg');
+      } catch (_) {}
+    }
+
+    _localGetRoom(code) {
+      try {
+        const raw = localStorage.getItem('party1234_room_' + code);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) { return null; }
+    }
+    _localSaveRoom(code, data) {
+      try {
+        localStorage.setItem('party1234_room_' + code, JSON.stringify(data));
+      } catch (_) {}
+      if (this.channel) {
+        this.channel.postMessage({ type: 'room_sync', code, data });
+      }
+    }
+
+    async roomExists(code) {
+      if (this.mode === 'firebase') {
+        const snap = await this.db.ref('rooms/' + code).once('value');
+        return snap.exists();
+      }
+      return !!this._localGetRoom(code);
+    }
+
+    async writeRoom(code, data) {
+      if (this.mode === 'firebase') {
+        await this.db.ref('rooms/' + code).set(data);
+      } else {
+        this._localSaveRoom(code, data);
+      }
+    }
+
+    async updatePath(code, subPath, val) {
+      const t0 = performance.now();
+      if (this.mode === 'firebase') {
+        const ref = subPath ? this.db.ref(`rooms/${code}/${subPath}`) : this.db.ref(`rooms/${code}`);
+        await ref.set(val);
+        this.pingMs = Math.round(performance.now() - t0);
+        UI.updatePing(this.pingMs);
+      } else {
+        const room = this._localGetRoom(code) || {};
+        if (!subPath) {
+          this._localSaveRoom(code, val);
+        } else {
+          const parts = subPath.split('/');
+          let cur = room;
+          for (let i = 0; i < parts.length - 1; i++) {
+            if (!cur[parts[i]] || typeof cur[parts[i]] !== 'object') cur[parts[i]] = {};
+            cur = cur[parts[i]];
+          }
+          if (val === null) delete cur[parts[parts.length - 1]];
+          else cur[parts[parts.length - 1]] = val;
+          this._localSaveRoom(code, room);
+        }
+        this.pingMs = 1;
+        UI.updatePing(1);
+      }
+    }
+
+    subscribeRoom(code, myId, onUpdate) {
+      this.cleanupRoom();
+      if (this.mode === 'firebase') {
+        this.roomRef = this.db.ref('rooms/' + code);
+        const handler = (snap) => onUpdate(snap.val());
+        this.roomRef.on('value', handler);
+        this.listeners.push(() => this.roomRef.off('value', handler));
+
+        const playerRef = this.db.ref(`rooms/${code}/players/${myId}`);
+        playerRef.onDisconnect().remove();
+      } else {
+        const onMsg = (ev) => {
+          if (ev.data && ev.data.type === 'room_sync' && ev.data.code === code) {
+            onUpdate(ev.data.data);
+          }
+        };
+        if (this.channel) {
+          this.channel.addEventListener('message', onMsg);
+          this.listeners.push(() => this.channel.removeEventListener('message', onMsg));
+        }
+        const onStorage = (ev) => {
+          if (ev.key === 'party1234_room_' + code) {
+            onUpdate(ev.newValue ? JSON.parse(ev.newValue) : null);
+          }
+        };
+        window.addEventListener('storage', onStorage);
+        this.listeners.push(() => window.removeEventListener('storage', onStorage));
+
+        onUpdate(this._localGetRoom(code));
+      }
+    }
+
+    cleanupRoom() {
+      this.listeners.forEach((fn) => fn());
+      this.listeners = [];
+      this.roomRef = null;
+    }
+  }
+
+  const Net = new NetworkAdapter();
+
+  // =========================================================================
+  // 4. APPLICATION STATE
+  // =========================================================================
+  const AppState = {
+    myId: 'p_' + Math.random().toString(36).slice(2, 9),
+    myName: '',
+    roomCode: null,
+    room: null,
+    view: 'home',
+    keys: { up: false, down: false, left: false, right: false, action: false },
+    lastActionPress: false
+  };
+
+  // =========================================================================
+  // 5. UI CONTROLLER
+  // =========================================================================
+  const $ = (id) => document.getElementById(id);
+
+  const UI = {
+    toastTimer: null,
+    toast(msg) {
+      const box = $('toastBox');
+      $('toastMsg').textContent = msg;
+      box.classList.remove('opacity-0');
+      clearTimeout(this.toastTimer);
+      this.toastTimer = setTimeout(() => box.classList.add('opacity-0'), 2600);
+    },
+    setView(v) {
+      AppState.view = v;
+      $('viewHome').classList.toggle('hidden', v !== 'home');
+      $('viewLobby').classList.toggle('hidden', v !== 'lobby');
+      $('viewGame').classList.toggle('hidden', v !== 'game');
+      if (v === 'game') {
+        requestAnimationFrame(() => Engine.resize());
+      }
+    },
+    updateNetStatus(text, isOnline) {
+      $('netStatusText').textContent = text;
+      $('netStatusText').className = 'text-[11px] mt-0.5 ' + (isOnline ? 'text-emerald-400 font-semibold' : 'text-amber-300');
+    },
+    updatePing(ms) {
+      const badge = $('pingBadge');
+      badge.classList.remove('hidden');
+      $('pingValue').textContent = ms + ' ms';
+    },
+    renderLobby() {
+      const room = AppState.room;
+      if (!room) return;
+      $('lobbyRoomCode').textContent = AppState.roomCode;
+      const players = Object.values(room.players || {}).sort((a, b) => a.slot - b.slot);
+      $('playerCount').textContent = players.length;
+
+      const isHost = room.hostId === AppState.myId;
+      $('hostOnlyHint').textContent = isHost ? 'You are the Host' : 'Waiting for Host...';
+
+      const grid = $('lobbyPlayersGrid');
+      grid.innerHTML = '';
+      for (let slot = 0; slot < 4; slot++) {
+        const p = players.find((x) => x.slot === slot);
+        const color = PLAYER_COLORS[slot];
+        const card = document.createElement('div');
+        card.className = 'p-3.5 rounded-xl border flex items-center justify-between ' +
+          (p ? 'bg-slate-900/85 border-slate-700' : 'bg-slate-900/35 border-slate-800/70 border-dashed');
+
+        if (p) {
+          const isMe = p.id === AppState.myId;
+          const isRoomHost = p.id === room.hostId;
+          card.innerHTML = `
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-slate-950 text-sm" style="background:${color}">
+                P${slot + 1}
+              </div>
+              <div>
+                <div class="text-sm font-extrabold flex items-center gap-1.5">
+                  <span>${escapeHtml(p.name)}</span>
+                  ${isMe ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">YOU</span>' : ''}
+                  ${isRoomHost ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">HOST</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-400">Score: ${p.score || 0}</div>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${p.ready ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-400'}">
+              ${p.ready ? 'READY' : 'WAITING'}
+            </span>
+          `;
+        } else {
+          card.innerHTML = `
+            <div class="flex items-center gap-3 opacity-50">
+              <div class="w-9 h-9 rounded-xl border border-slate-700 flex items-center justify-center font-bold text-slate-500 text-xs">P${slot + 1}</div>
+              <div class="text-xs font-semibold text-slate-500">Empty Seat — Share Code</div>
+            </div>
+          `;
+        }
+        grid.appendChild(card);
+      }
+
+      const activeMode = room.mode || 'cup';
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        const m = btn.dataset.mode;
+        const selected = m === activeMode;
+        btn.className = 'mode-btn btn-press p-2.5 rounded-xl border text-left transition ' +
+          (selected
+            ? 'bg-cyan-500/15 border-cyan-400 text-white shadow-md'
+            : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-600');
+        btn.disabled = !isHost;
+        btn.style.opacity = isHost || selected ? '1' : '0.6';
+      });
+
+      const me = room.players && room.players[AppState.myId];
+      const readyBtn = $('btnToggleReady');
+      if (me) {
+        readyBtn.textContent = me.ready ? 'Cancel Ready' : 'Ready Up';
+        readyBtn.className = 'btn-press px-5 py-3 rounded-xl font-extrabold text-sm border ' +
+          (me.ready
+            ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+            : 'bg-slate-800 hover:bg-slate-700 border-slate-600 text-white');
+      }
+
+      const startBtn = $('btnStartMatch');
+      startBtn.classList.toggle('hidden', !isHost);
+      const allReady = players.length >= 2 && players.every((p) => p.ready);
+      startBtn.disabled = !allReady;
+      startBtn.textContent = players.length < 2 ? 'Need 2+ Players' : (allReady ? 'Start Match →' : 'Waiting for Ready...');
+    },
+    renderHud() {
+      const room = AppState.room;
+      if (!room) return;
+      const gKey = room.activeGame || 'tanks';
+      const meta = GAME_META[gKey] || GAME_META.tanks;
+      $('hudGameTitle').textContent = `${meta.icon} ${meta.title}`;
+      $('hudRoundBadge').textContent = room.mode === 'cup'
+        ? `Cup ${(room.roundIndex || 0) + 1}/4`
+        : 'Single Match';
+
+      const scoresEl = $('hudScores');
+      scoresEl.innerHTML = '';
+      const players = Object.values(room.players || {}).sort((a, b) => a.slot - b.slot);
+      players.forEach((p) => {
+        const color = PLAYER_COLORS[p.slot];
+        const pill = document.createElement('div');
+        pill.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700/80 text-xs font-bold';
+        pill.innerHTML = `<span class="w-2.5 h-2.5 rounded-full" style="background:${color}"></span><span>${escapeHtml(p.name)}</span><span class="text-cyan-300 ml-1">${p.score || 0}</span>`;
+        scoresEl.appendChild(pill);
+      });
+    },
+    showOverlay({ emoji, title, subtitle, extraHtml = '', btnText = '', onBtn = null }) {
+      const ov = $('arenaOverlay');
+      ov.classList.remove('hidden');
+      $('overlayEmoji').textContent = emoji || '🎮';
+      $('overlayTitle').textContent = title || '';
+      $('overlaySubtitle').textContent = subtitle || '';
+      $('overlayExtra').innerHTML = extraHtml;
+      const btn = $('btnOverlayAction');
+      if (btnText && onBtn) {
+        btn.textContent = btnText;
+        btn.classList.remove('hidden');
+        btn.onclick = onBtn;
+      } else {
+        btn.classList.add('hidden');
+        btn.onclick = null;
+      }
+    },
+    hideOverlay() {
+      $('arenaOverlay').classList.add('hidden');
+    }
+  };
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  // =========================================================================
+  // 6. ROOM & LOBBY ACTIONS
+  // =========================================================================
+  function genCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
+  async function createRoom() {
+    Sound.unlock();
+    Sound.click();
+    const name = $('inputNickname').value.trim() || 'Player 1';
+    AppState.myName = name;
+    const code = genCode();
+    const roomData = {
+      code,
+      hostId: AppState.myId,
+      status: 'lobby',
+      mode: 'cup',
+      activeGame: 'tanks',
+      roundIndex: 0,
+      startAt: 0,
+      winnerId: null,
+      players: {
+        [AppState.myId]: {
+          id: AppState.myId,
+          name,
+          slot: 0,
+          ready: true,
+          score: 0
+        }
+      },
+      states: {},
+      events: {}
+    };
+    await Net.writeRoom(code, roomData);
+    enterRoom(code);
+  }
+
+  async function joinRoom(codeInput) {
+    Sound.unlock();
+    Sound.click();
+    const code = (codeInput || $('inputRoomCode').value).trim().toUpperCase();
+    if (code.length !== 4) {
+      UI.toast('Enter a 4-character room code');
+      return;
+    }
+    const exists = await Net.roomExists(code);
+    if (!exists) {
+      UI.toast('Room not found: ' + code);
+      return;
+    }
+
+    let roomSnap = null;
+    if (Net.mode === 'firebase') {
+      const s = await Net.db.ref('rooms/' + code).once('value');
+      roomSnap = s.val();
+    } else {
+      roomSnap = Net._localGetRoom(code);
+    }
+    if (!roomSnap) {
+      UI.toast('Room unavailable');
+      return;
+    }
+
+    const players = Object.values(roomSnap.players || {});
+    if (players.length >= 4 && !roomSnap.players[AppState.myId]) {
+      UI.toast('Room is full (max 4 players)');
+      return;
+    }
+
+    const usedSlots = new Set(players.map((p) => p.slot));
+    let freeSlot = 0;
+    while (usedSlots.has(freeSlot) && freeSlot < 4) freeSlot++;
+
+    const name = $('inputNickname').value.trim() || ('Player ' + (freeSlot + 1));
+    AppState.myName = name;
+
+    await Net.updatePath(code, `players/${AppState.myId}`, {
+      id: AppState.myId,
+      name,
+      slot: freeSlot,
+      ready: false,
+      score: 0
+    });
+    enterRoom(code);
+  }
+
+  function enterRoom(code) {
+    AppState.roomCode = code;
+    UI.setView('lobby');
+    Net.subscribeRoom(code, AppState.myId, onRoomUpdate);
+  }
+
+  async function leaveRoom() {
+    Sound.click();
+    if (AppState.roomCode) {
+      const code = AppState.roomCode;
+      Net.cleanupRoom();
+      await Net.updatePath(code, `players/${AppState.myId}`, null);
+      AppState.roomCode = null;
+      AppState.room = null;
+    }
+    Engine.stop();
+    UI.setView('home');
+  }
+
+  function onRoomUpdate(room) {
+    if (!room) {
+      UI.toast('Room closed');
+      AppState.roomCode = null;
+      Engine.stop();
+      UI.setView('home');
+      return;
+    }
+    const prevStatus = AppState.room ? AppState.room.status : null;
+    const prevGame = AppState.room ? AppState.room.activeGame : null;
+    const prevRound = AppState.room ? AppState.room.roundIndex : -1;
+    AppState.room = room;
+
+    const players = Object.values(room.players || {}).sort((a, b) => a.slot - b.slot);
+    if (players.length > 0 && !room.players[room.hostId] && players[0].id === AppState.myId) {
+      Net.updatePath(AppState.roomCode, 'hostId', AppState.myId);
+    }
+
+    if (room.status === 'lobby') {
+      Engine.stop();
+      UI.hideOverlay();
+      if (AppState.view !== 'lobby') UI.setView('lobby');
+      UI.renderLobby();
+    } else {
+      if (AppState.view !== 'game') UI.setView('game');
+      UI.renderHud();
+
+      if ((prevStatus !== 'playing' && room.status === 'playing') || prevGame !== room.activeGame || prevRound !== room.roundIndex) {
+        Engine.startRound(room);
+      } else {
+        Engine.syncRemote(room);
+      }
+
+      if (room.status === 'round_end') {
+        Engine.showRoundEnd(room);
+      } else if (room.status === 'match_end') {
+        Engine.showMatchEnd(room);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 7. ZERO-DELAY MULTIPLAYER GAME ENGINE (800x500 Logical Arena)
+  // =========================================================================
+  const ARENA_W = 800;
+  const ARENA_H = 500;
+
+  const Engine = {
+    canvas: $('gameCanvas'),
+    ctx: $('gameCanvas').getContext('2d'),
+    rafId: null,
+    syncTimer: null,
+    lastFrame: 0,
+    gameKey: 'tanks',
+    roundStarted: false,
+    roundEndedLocal: false,
+    entities: {},
+    bullets: [],
+    walls: [],
+    ringRadius: 230,
+    reflexState: { signalAt: 0, goShown: false, tapped: false, falseStart: false, myTime: null },
+    lastSyncSent: 0,
+
+    resize() {
+      const parent = this.canvas.parentElement;
+      if (!parent) return;
+      const rect = parent.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.canvas.width = Math.max(300, rect.width - 16) * dpr;
+      this.canvas.height = Math.max(240, rect.height - 16) * dpr;
+    },
+
+    stop() {
+      if (this.rafId) cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+      if (this.syncTimer) clearInterval(this.syncTimer);
+      this.syncTimer = null;
+    },
+
+    startRound(room) {
+      this.stop();
+      this.resize();
+      this.gameKey = room.activeGame || 'tanks';
+      this.roundEndedLocal = false;
+      this.roundStarted = false;
+      this.bullets = [];
+      this.ringRadius = 225;
+
+      const players = Object.values(room.players || {}).sort((a, b) => a.slot - b.slot);
+      const spawns = [
+        { x: 110, y: 110, angle: 0.4 },
+        { x: ARENA_W - 110, y: ARENA_H - 110, angle: Math.PI + 0.4 },
+        { x: ARENA_W - 110, y: 110, angle: Math.PI - 0.4 },
+        { x: 110, y: ARENA_H - 110, angle: -0.4 }
+      ];
+
+      this.entities = {};
+      players.forEach((p) => {
+        const sp = spawns[p.slot % 4];
+        const sumPos = [
+          { x: ARENA_W / 2 - 90, y: ARENA_H / 2 - 70 },
+          { x: ARENA_W / 2 + 90, y: ARENA_H / 2 + 70 },
+          { x: ARENA_W / 2 + 90, y: ARENA_H / 2 - 70 },
+          { x: ARENA_W / 2 - 90, y: ARENA_H / 2 + 70 }
+        ][p.slot % 4];
+
+        this.entities[p.id] = {
+          id: p.id,
+          name: p.name,
+          slot: p.slot,
+          color: PLAYER_COLORS[p.slot],
+          x: this.gameKey === 'sumo' ? sumPos.x : (this.gameKey === 'sprint' ? 70 : sp.x),
+          y: this.gameKey === 'sumo' ? sumPos.y : (this.gameKey === 'sprint' ? 105 + p.slot * 95 : sp.y),
+          tx: this.gameKey === 'sumo' ? sumPos.x : sp.x,
+          ty: this.gameKey === 'sumo' ? sumPos.y : sp.y,
+          vx: 0,
+          vy: 0,
+          angle: sp.angle,
+          tAngle: sp.angle,
+          alive: true,
+          hp: 3,
+          cooldown: 0,
+          progress: 0,
+          reflexMs: null
+        };
+      });
+
+      this.walls = [
+        { x: 250, y: 150, w: 36, h: 200 },
+        { x: 514, y: 150, w: 36, h: 200 },
+        { x: 360, y: 225, w: 80, h: 50 }
+      ];
+
+      this.reflexState = {
+        signalAt: (room.startAt || Net.now()) + 2600 + ((room.roundIndex || 0) * 700 % 1800),
+        goShown: false,
+        tapped: false,
+        falseStart: false,
+        myTime: null
+      };
+
+      const hints = {
+        tanks: 'WASD / Arrows to drive • SPACE / ACTION to fire!',
+        sumo: 'WASD / Arrows to steer • SPACE / ACTION to Dash-Bump!',
+        reflex: 'Wait for GREEN "GO!" — Tap SPACE / ACTION fastest! (Early tap = penalty)',
+        sprint: 'Mash SPACE / ACTION as fast as you can to reach the finish line!'
+      };
+      $('controlsHint').textContent = hints[this.gameKey] || '';
+
+      UI.hideOverlay();
+      this.pushMyState(true);
+      this.syncTimer = setInterval(() => this.pushMyState(false), 50);
+
+      this.lastFrame = performance.now();
+      const loop = (now) => {
+        const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+        this.lastFrame = now;
+        this.update(dt);
+        this.render();
+        this.rafId = requestAnimationFrame(loop);
+      };
+      this.rafId = requestAnimationFrame(loop);
+    },
+
+    syncRemote(room) {
+      const states = room.states || {};
+      Object.keys(states).forEach((pid) => {
+        if (pid === AppState.myId) return;
+        const remote = states[pid];
+        const ent = this.entities[pid];
+        if (!ent || !remote) return;
+        ent.tx = remote.x ?? ent.tx;
+        ent.ty = remote.y ?? ent.ty;
+        ent.tAngle = remote.angle ?? ent.tAngle;
+        ent.alive = remote.alive !== undefined ? remote.alive : ent.alive;
+        ent.hp = remote.hp !== undefined ? remote.hp : ent.hp;
+        ent.progress = remote.progress ?? ent.progress;
+        ent.reflexMs = remote.reflexMs ?? ent.reflexMs;
+
+        if (remote.lastShot && remote.lastShot > (ent._lastShotSeen || 0)) {
+          ent._lastShotSeen = remote.lastShot;
+          this.spawnBullet(pid, remote.shotX, remote.shotY, remote.shotAngle, ent.color);
+        }
+      });
+    },
+
+    pushMyState(force, extra = {}) {
+      const me = this.entities[AppState.myId];
+      if (!me || !AppState.roomCode) return;
+      const now = performance.now();
+      if (!force && now - this.lastSyncSent < 45) return;
+      this.lastSyncSent = now;
+
+      const payload = {
+        x: Math.round(me.x),
+        y: Math.round(me.y),
+        angle: Number(me.angle.toFixed(2)),
+        alive: me.alive,
+        hp: me.hp,
+        progress: Math.round(me.progress),
+        reflexMs: me.reflexMs,
+        ...extra
+      };
+      Net.updatePath(AppState.roomCode, `states/${AppState.myId}`, payload);
+    },
+
+    spawnBullet(ownerId, x, y, angle, color) {
+      this.bullets.push({
+        ownerId,
+        x,
+        y,
+        vx: Math.cos(angle) * 430,
+        vy: Math.sin(angle) * 430,
+        color,
+        bounces: 1,
+        life: 2.2
+      });
+    },
+
+    update(dt) {
+      const room = AppState.room;
+      if (!room || room.status !== 'playing') return;
+
+      const nowMs = Net.now();
+      const startAt = room.startAt || 0;
+      const timeLeftToStart = startAt - nowMs;
+
+      if (timeLeftToStart > 0) {
+        const sec = Math.ceil(timeLeftToStart / 1000);
+        UI.showOverlay({
+          emoji: GAME_META[this.gameKey].icon,
+          title: `${GAME_META[this.gameKey].title}`,
+          subtitle: `Starting in ${sec}...`
+        });
+        return;
+      } else if (!this.roundStarted) {
+        this.roundStarted = true;
+        UI.hideOverlay();
+        Sound.go();
+      }
+
+      const me = this.entities[AppState.myId];
+      const actionEdge = AppState.keys.action && !AppState.lastActionPress;
+      AppState.lastActionPress = AppState.keys.action;
+
+      Object.values(this.entities).forEach((ent) => {
+        if (ent.id === AppState.myId) return;
+        ent.x += (ent.tx - ent.x) * Math.min(1, dt * 14);
+        ent.y += (ent.ty - ent.y) * Math.min(1, dt * 14);
+        ent.angle = ent.tAngle;
+      });
+
+      if (this.gameKey === 'tanks') {
+        this.updateTanks(dt, me, actionEdge);
+      } else if (this.gameKey === 'sumo') {
+        this.updateSumo(dt, me, actionEdge);
+      } else if (this.gameKey === 'reflex') {
+        this.updateReflex(nowMs, me, actionEdge);
+      } else if (this.gameKey === 'sprint') {
+        this.updateSprint(dt, me, actionEdge);
+      }
+    },
+
+    updateTanks(dt, me, actionEdge) {
+      if (me && me.alive) {
+        const speed = 195;
+        let dx = (AppState.keys.right ? 1 : 0) - (AppState.keys.left ? 1 : 0);
+        let dy = (AppState.keys.down ? 1 : 0) - (AppState.keys.up ? 1 : 0);
+        if (dx !== 0 || dy !== 0) {
+          const len = Math.hypot(dx, dy);
+          dx /= len; dy /= len;
+          me.angle = Math.atan2(dy, dx);
+          const nx = Math.max(24, Math.min(ARENA_W - 24, me.x + dx * speed * dt));
+          const ny = Math.max(24, Math.min(ARENA_H - 24, me.y + dy * speed * dt));
+          if (!this.hitsWall(nx, me.y, 18)) me.x = nx;
+          if (!this.hitsWall(me.x, ny, 18)) me.y = ny;
+        }
+        me.cooldown = Math.max(0, me.cooldown - dt);
+        if (actionEdge && me.cooldown <= 0) {
+          me.cooldown = 0.42;
+          const bx = me.x + Math.cos(me.angle) * 24;
+          const by = me.y + Math.sin(me.angle) * 24;
+          this.spawnBullet(me.id, bx, by, me.angle, me.color);
+          Sound.shoot();
+          this.pushMyState(true, {
+            lastShot: Net.now(),
+            shotX: Math.round(bx),
+            shotY: Math.round(by),
+            shotAngle: Number(me.angle.toFixed(2))
+          });
+        }
+      }
+
+      for (let i = this.bullets.length - 1; i >= 0; i--) {
+        const b = this.bullets[i];
+        b.life -= dt;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+
+        if (b.x < 8 || b.x > ARENA_W - 8) {
+          if (b.bounces > 0) { b.vx *= -1; b.bounces--; Sound.bump(); }
+          else { this.bullets.splice(i, 1); continue; }
+        }
+        if (b.y < 8 || b.y > ARENA_H - 8) {
+          if (b.bounces > 0) { b.vy *= -1; b.bounces--; Sound.bump(); }
+          else { this.bullets.splice(i, 1); continue; }
+        }
+        if (this.hitsWall(b.x, b.y, 5) || b.life <= 0) {
+          this.bullets.splice(i, 1);
+          continue;
+        }
+
+        if (me && me.alive && b.ownerId !== me.id && Math.hypot(b.x - me.x, b.y - me.y) < 22) {
+          this.bullets.splice(i, 1);
+          me.hp = Math.max(0, me.hp - 1);
+          Sound.hit();
+          if (me.hp <= 0) me.alive = false;
+          this.pushMyState(true);
+        }
+      }
+
+      if (AppState.room.hostId === AppState.myId && !this.roundEndedLocal) {
+        const alive = Object.values(this.entities).filter((e) => e.alive);
+        if (alive.length <= 1) {
+          this.declareWinner(alive[0] ? alive[0].id : null);
+        }
+      }
+    },
+
+    hitsWall(x, y, r) {
+      return this.walls.some((w) => x + r > w.x && x - r < w.x + w.w && y + r > w.y && y - r < w.y + w.h);
+    },
+
+    updateSumo(dt, me, actionEdge) {
+      this.ringRadius = Math.max(95, this.ringRadius - dt * 6.5);
+      if (me && me.alive) {
+        let dx = (AppState.keys.right ? 1 : 0) - (AppState.keys.left ? 1 : 0);
+        let dy = (AppState.keys.down ? 1 : 0) - (AppState.keys.up ? 1 : 0);
+        if (dx !== 0 || dy !== 0) {
+          const len = Math.hypot(dx, dy);
+          dx /= len; dy /= len;
+          me.angle = Math.atan2(dy, dx);
+          me.vx += dx * 520 * dt;
+          me.vy += dy * 520 * dt;
+        }
+        me.cooldown = Math.max(0, me.cooldown - dt);
+        if (actionEdge && me.cooldown <= 0) {
+          me.cooldown = 0.7;
+          me.vx += Math.cos(me.angle) * 290;
+          me.vy += Math.sin(me.angle) * 290;
+          Sound.shoot();
+        }
+
+        Object.values(this.entities).forEach((other) => {
+          if (other.id === me.id || !other.alive) return;
+          const dist = Math.hypot(me.x - other.x, me.y - other.y);
+          if (dist > 0 && dist < 44) {
+            const nx = (me.x - other.x) / dist;
+            const ny = (me.y - other.y) / dist;
+            me.vx += nx * 240;
+            me.vy += ny * 240;
+            Sound.bump();
+          }
+        });
+
+        me.vx *= Math.pow(0.08, dt);
+        me.vy *= Math.pow(0.08, dt);
+        me.x += me.vx * dt;
+        me.y += me.vy * dt;
+
+        if (Math.hypot(me.x - ARENA_W / 2, me.y - ARENA_H / 2) > this.ringRadius) {
+          me.alive = false;
+          Sound.hit();
+          this.pushMyState(true);
+        }
+      }
+
+      if (AppState.room.hostId === AppState.myId && !this.roundEndedLocal) {
+        const alive = Object.values(this.entities).filter((e) => e.alive);
+        if (alive.length <= 1) {
+          this.declareWinner(alive[0] ? alive[0].id : null);
+        }
+      }
+    },
+
+    updateReflex(nowMs, me, actionEdge) {
+      if (!this.reflexState.goShown && nowMs >= this.reflexState.signalAt) {
+        this.reflexState.goShown = true;
+        Sound.go();
+      }
+      if (me && !this.reflexState.tapped && actionEdge) {
+        this.reflexState.tapped = true;
+        if (!this.reflexState.goShown) {
+          this.reflexState.falseStart = true;
+          me.reflexMs = 9999;
+          Sound.hit();
+        } else {
+          const rt = Math.max(15, Math.round(nowMs - this.reflexState.signalAt));
+          this.reflexState.myTime = rt;
+          me.reflexMs = rt;
+          Sound.win();
+        }
+        this.pushMyState(true);
+      }
+
+      if (AppState.room.hostId === AppState.myId && !this.roundEndedLocal) {
+        const all = Object.values(this.entities);
+        const allTapped = all.every((e) => e.reflexMs !== null && e.reflexMs !== undefined);
+        const timedOut = nowMs > this.reflexState.signalAt + 3500;
+        if (allTapped || timedOut) {
+          const valid = all.filter((e) => e.reflexMs && e.reflexMs < 9000).sort((a, b) => a.reflexMs - b.reflexMs);
+          this.declareWinner(valid[0] ? valid[0].id : null);
+        }
+      }
+    },
+
+    updateSprint(dt, me, actionEdge) {
+      if (me && actionEdge) {
+        me.progress = Math.min(100, me.progress + 5.5);
+        me.x = 70 + (ARENA_W - 150) * (me.progress / 100);
+        Sound.click();
+        this.pushMyState(true);
+      }
+      if (AppState.room.hostId === AppState.myId && !this.roundEndedLocal) {
+        const finisher = Object.values(this.entities).find((e) => e.progress >= 100);
+        if (finisher) {
+          this.declareWinner(finisher.id);
+        }
+      }
+    },
+
+    async declareWinner(winnerId) {
+      this.roundEndedLocal = true;
+      const room = AppState.room;
+      const code = AppState.roomCode;
+      if (winnerId && room.players[winnerId]) {
+        const nextScore = (room.players[winnerId].score || 0) + 1;
+        await Net.updatePath(code, `players/${winnerId}/score`, nextScore);
+      }
+      await Net.updatePath(code, 'winnerId', winnerId || 'draw');
+      const isLastCup = room.mode !== 'cup' || (room.roundIndex || 0) >= 3;
+      await Net.updatePath(code, 'status', isLastCup ? 'match_end' : 'round_end');
+    },
+
+    showRoundEnd(room) {
+      const winner = room.winnerId && room.winnerId !== 'draw' ? room.players[room.winnerId] : null;
+      const isHost = room.hostId === AppState.myId;
+      Sound.win();
+      UI.showOverlay({
+        emoji: winner ? '🎉' : '🤝',
+        title: winner ? `${winner.name} Wins the Round!` : 'Round Draw!',
+        subtitle: `Next: ${GAME_META[CUP_SEQUENCE[(room.roundIndex || 0) + 1]].title}`,
+        btnText: isHost ? 'Start Next Game →' : '',
+        onBtn: isHost ? () => hostAdvanceRound(room) : null
+      });
+    },
+
+    showMatchEnd(room) {
+      const players = Object.values(room.players || {}).sort((a, b) => (b.score || 0) - (a.score || 0));
+      const champ = players[0];
+      const isHost = room.hostId === AppState.myId;
+      Sound.win();
+      const rows = players.map((p, idx) =>
+        `<div class="flex justify-between items-center px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-xs font-bold">
+          <span>#${idx + 1} ${escapeHtml(p.name)}</span>
+          <span class="text-cyan-300">${p.score || 0} pts</span>
+        </div>`
+      ).join('');
+
+      UI.showOverlay({
+        emoji: '🏆',
+        title: champ ? `${champ.name} is Champion!` : 'Match Complete!',
+        subtitle: 'Final Standings',
+        extraHtml: rows,
+        btnText: isHost ? 'Back to Lobby' : '',
+        onBtn: isHost ? () => Net.updatePath(AppState.roomCode, 'status', 'lobby') : null
+      });
+    },
+
+    render() {
+      const ctx = this.ctx;
+      const w = this.canvas.width;
+      const h = this.canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.save();
+      const scale = Math.min(w / ARENA_W, h / ARENA_H);
+      const offX = (w - ARENA_W * scale) / 2;
+      const offY = (h - ARENA_H * scale) / 2;
+      ctx.translate(offX, offY);
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = '#0b1222';
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx <= ARENA_W; gx += 40) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, ARENA_H); ctx.stroke();
+      }
+      for (let gy = 0; gy <= ARENA_H; gy += 40) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(ARENA_W, gy); ctx.stroke();
+      }
+
+      if (this.gameKey === 'tanks') this.renderTanks(ctx);
+      else if (this.gameKey === 'sumo') this.renderSumo(ctx);
+      else if (this.gameKey === 'reflex') this.renderReflex(ctx);
+      else if (this.gameKey === 'sprint') this.renderSprint(ctx);
+
+      ctx.restore();
+    },
+
+    renderTanks(ctx) {
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      this.walls.forEach((w) => {
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+      });
+
+      this.bullets.forEach((b) => {
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      Object.values(this.entities).forEach((p) => {
+        if (!p.alive) return;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-16, -14, 32, 28);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(4, -4, 20, 8);
+        ctx.restore();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 11px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${p.name} (${'♥'.repeat(p.hp)})`, p.x, p.y - 24);
+      });
+    },
+
+    renderSumo(ctx) {
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.08)';
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(ARENA_W / 2, ARENA_H / 2, this.ringRadius, 0, Math.PI * 2);
+      ctx.fillStyle = '#111827';
+      ctx.fill();
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.stroke();
+      ctx.restore();
+
+      Object.values(this.entities).forEach((p) => {
+        if (!p.alive) return;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 22, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.name, p.x, p.y - 28);
+      });
+    },
+
+    renderReflex(ctx) {
+      const go = this.reflexState.goShown;
+      ctx.fillStyle = go ? 'rgba(16, 185, 129, 0.22)' : 'rgba(244, 63, 94, 0.14)';
+      ctx.fillRect(0, 0, ARENA_W, ARENA_H);
+
+      ctx.fillStyle = go ? '#34d399' : '#fb7185';
+      ctx.font = '900 58px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(go ? 'TAP NOW!' : 'WAIT...', ARENA_W / 2, 165);
+
+      const list = Object.values(this.entities).sort((a, b) => a.slot - b.slot);
+      list.forEach((p, i) => {
+        const y = 240 + i * 52;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(160, y - 24, 480, 38);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(160, y - 24, 8, 38);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 15px Inter, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(p.name, 185, y);
+
+        ctx.textAlign = 'right';
+        let status = 'Ready...';
+        if (p.reflexMs === 9999) status = 'FALSE START!';
+        else if (p.reflexMs) status = `${p.reflexMs} ms`;
+        ctx.fillStyle = p.reflexMs === 9999 ? '#fb7185' : (p.reflexMs ? '#34d399' : '#94a3b8');
+        ctx.fillText(status, 620, y);
+      });
+    },
+
+    renderSprint(ctx) {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(ARENA_W - 80, 40, 10, ARENA_H - 80);
+      ctx.font = 'bold 12px Inter, sans-serif';
+      ctx.fillStyle = '#facc15';
+      ctx.textAlign = 'center';
+      ctx.fillText('FINISH', ARENA_W - 75, 30);
+
+      Object.values(this.entities).sort((a, b) => a.slot - b.slot).forEach((p) => {
+        const laneY = 105 + p.slot * 95;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(60, laneY);
+        ctx.lineTo(ARENA_W - 75, laneY);
+        ctx.stroke();
+
+        const px = 70 + (ARENA_W - 150) * (p.progress / 100);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(px, laneY, 20, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px Inter, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${p.name} (${Math.round(p.progress)}%)`, 65, laneY - 26);
+      });
+    }
+  };
+
+  async function hostStartMatch() {
+    Sound.click();
+    const room = AppState.room;
+    if (!room || room.hostId !== AppState.myId) return;
+    const code = AppState.roomCode;
+    const firstGame = room.mode === 'cup' ? CUP_SEQUENCE[0] : room.mode;
+
+    const updates = {};
+    Object.keys(room.players || {}).forEach((pid) => {
+      updates[pid] = { ...room.players[pid], score: 0 };
+    });
+    await Net.updatePath(code, 'players', updates);
+    await Net.updatePath(code, 'states', {});
+    await Net.updatePath(code, 'roundIndex', 0);
+    await Net.updatePath(code, 'activeGame', firstGame);
+    await Net.updatePath(code, 'startAt', Net.now() + 3000);
+    await Net.updatePath(code, 'status', 'playing');
+  }
+
+  async function hostAdvanceRound(room) {
+    Sound.click();
+    const code = AppState.roomCode;
+    const nextIdx = (room.roundIndex || 0) + 1;
+    const nextGame = CUP_SEQUENCE[nextIdx] || 'tanks';
+    await Net.updatePath(code, 'states', {});
+    await Net.updatePath(code, 'roundIndex', nextIdx);
+    await Net.updatePath(code, 'activeGame', nextGame);
+    await Net.updatePath(code, 'startAt', Net.now() + 3000);
+    await Net.updatePath(code, 'status', 'playing');
+  }
+
+  // =========================================================================
+  // 9. INPUT & EVENT BINDINGS
+  // =========================================================================
+  function bindEvents() {
+    $('btnCreateRoom').addEventListener('click', createRoom);
+    $('btnJoinRoom').addEventListener('click', () => joinRoom());
+    $('btnLeaveRoom').addEventListener('click', leaveRoom);
+
+    $('btnCopyCode').addEventListener('click', () => {
+      const url = `${location.origin}${location.pathname}?room=${AppState.roomCode}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => UI.toast('Room link copied!')).catch(() => fallbackCopy(url));
+      } else {
+        fallbackCopy(url);
+      }
+    });
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); UI.toast('Room link copied!'); } catch (_) { UI.toast('Code: ' + AppState.roomCode); }
+      document.body.removeChild(ta);
+    }
+
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!AppState.room || AppState.room.hostId !== AppState.myId) return;
+        Sound.click();
+        Net.updatePath(AppState.roomCode, 'mode', btn.dataset.mode);
+      });
+    });
+
+    $('btnToggleReady').addEventListener('click', () => {
+      if (!AppState.room || !AppState.room.players[AppState.myId]) return;
+      Sound.click();
+      const cur = !!AppState.room.players[AppState.myId].ready;
+      Net.updatePath(AppState.roomCode, `players/${AppState.myId}/ready`, !cur);
+    });
+
+    $('btnStartMatch').addEventListener('click', hostStartMatch);
+
+    $('btnExitToLobby').addEventListener('click', () => {
+      Sound.click();
+      if (AppState.room && AppState.room.hostId === AppState.myId) {
+        Net.updatePath(AppState.roomCode, 'status', 'lobby');
+      } else {
+        leaveRoom();
+      }
+    });
+
+    $('btnMute').addEventListener('click', () => {
+      const m = Sound.toggleMute();
+      $('btnMute').textContent = m ? '🔇' : '🔊';
+    });
+
+    $('btnFirebaseSetup').addEventListener('click', () => {
+      const saved = Net.loadSavedConfig();
+      $('inputFirebaseJson').value = saved ? JSON.stringify(saved, null, 2) : '';
+      $('modalFirebase').classList.remove('hidden');
+    });
+    $('btnCloseFirebase').addEventListener('click', () => $('modalFirebase').classList.add('hidden'));
+    $('btnClearFirebase').addEventListener('click', () => {
+      Net.saveConfig(null);
+      Net.init(null);
+      $('modalFirebase').classList.add('hidden');
+      UI.toast('Switched to Multi-Tab Local Mode');
+    });
+    $('btnSaveFirebase').addEventListener('click', () => {
+      try {
+        const parsed = JSON.parse($('inputFirebaseJson').value.trim());
+        if (!parsed.databaseURL) throw new Error('Missing databaseURL');
+        Net.saveConfig(parsed);
+        Net.init(parsed);
+        $('modalFirebase').classList.add('hidden');
+        UI.toast('Firebase Config Saved!');
+      } catch (e) {
+        UI.toast('Invalid JSON or missing databaseURL');
+      }
+    });
+
+    const keyMap = {
+      ArrowUp: 'up', KeyW: 'up',
+      ArrowDown: 'down', KeyS: 'down',
+      ArrowLeft: 'left', KeyA: 'left',
+      ArrowRight: 'right', KeyD: 'right',
+      Space: 'action', Enter: 'action'
+    };
+    window.addEventListener('keydown', (e) => {
+      const k = keyMap[e.code];
+      if (k && AppState.view === 'game') {
+        e.preventDefault();
+        AppState.keys[k] = true;
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      const k = keyMap[e.code];
+      if (k) AppState.keys[k] = false;
+    });
+
+    document.querySelectorAll('.touch-dir').forEach((btn) => {
+      const dir = btn.dataset.dir;
+      const set = (v) => (e) => { e.preventDefault(); Sound.unlock(); AppState.keys[dir] = v; };
+      btn.addEventListener('pointerdown', set(true));
+      btn.addEventListener('pointerup', set(false));
+      btn.addEventListener('pointerleave', set(false));
+      btn.addEventListener('pointercancel', set(false));
+    });
+
+    const actBtn = $('btnTouchAction');
+    actBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); Sound.unlock(); AppState.keys.action = true; });
+    actBtn.addEventListener('pointerup', (e) => { e.preventDefault(); AppState.keys.action = false; });
+    actBtn.addEventListener('pointerleave', () => { AppState.keys.action = false; });
+    actBtn.addEventListener('pointercancel', () => { AppState.keys.action = false; });
+
+    window.addEventListener('resize', () => {
+      if (AppState.view === 'game') Engine.resize();
+    });
+  }
+
+  window.onload = () => {
+    Net.init(null);
+    bindEvents();
+
+    const params = new URLSearchParams(location.search);
+    const urlRoom = params.get('room');
+    if (urlRoom) {
+      $('inputRoomCode').value = urlRoom.toUpperCase().slice(0, 4);
+    }
+  };
+})();
+</script>
+</body>
+</html>
